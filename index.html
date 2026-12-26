@@ -26,8 +26,8 @@
   <meta name="twitter:image:alt" content="Mohammed Idris and Yasmin Fathima’s engagement invitation">
   <link rel="icon" href="assets/favicon.png" type="image/png">
   <link rel="preload" href="assets/italiana.woff" as="font" type="font/woff" crossorigin>
-  <link rel="stylesheet" href="styles.css">
-  <script src="invitation.js" defer></script>
+  <link rel="stylesheet" href="styles.css?v=seal">
+  <script src="invitation.js?v=seal" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#invitation">Skip to invitation details</a>
@@ -38,8 +38,19 @@
     </div>
 
     <div class="cover-grid">
-      <div class="cover-photo">
-        <img src="assets/sealed-envelope.jpg" alt="" srcset="assets/sealed-envelope-small.jpg 576w, assets/sealed-envelope.jpg 1200w" sizes="(max-width: 900px) and (orientation: portrait) 94vw, (max-width: 780px) 94vw, 50vw" width="1200" height="1500" fetchpriority="high">
+      <div class="cover-photo" id="envelope">
+        <div class="envelope-insert" aria-hidden="true" hidden>
+          <span class="insert-monogram">I <span>&amp;</span> Y</span>
+          <span class="eyebrow">Engagement Ceremony</span>
+          <span class="insert-date">24 · 01 · 2027</span>
+        </div>
+        <img class="envelope-photo" src="assets/sealed-envelope.jpg" alt="" srcset="assets/sealed-envelope-small.jpg 576w, assets/sealed-envelope.jpg 1200w" sizes="(max-width: 900px) and (orientation: portrait) 94vw, (max-width: 780px) 94vw, 50vw" width="1200" height="1500" fetchpriority="high" draggable="false">
+        <button class="envelope-seal" type="button" aria-label="Open the invitation seal" aria-controls="invitation" aria-describedby="envelope-hint" hidden>
+          <span class="seal-coin" aria-hidden="true">I<span>·</span>Y</span>
+          <span class="seal-chevron seal-chevron-left" aria-hidden="true"></span>
+          <span class="seal-chevron seal-chevron-right" aria-hidden="true"></span>
+        </button>
+        <p class="envelope-hint eyebrow" id="envelope-hint" hidden>Drag the seal sideways</p>
       </div>
       <div class="cover-copy">
         <p class="eyebrow">You are invited</p>

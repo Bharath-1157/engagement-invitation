@@ -3,20 +3,149 @@
 const invitation = document.getElementById("invitation");
 const paper = document.querySelector(".paper-card");
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+const envelope = document.getElementById("envelope");
+const envelopePhoto = envelope.querySelector(".envelope-photo");
+const seal = envelope.querySelector(".envelope-seal");
+const canSplitPhoto = window.CSS && CSS.supports("clip-path", "inset(0 50% 0 0)");
+const canDragSeal = "PointerEvent" in window;
+let opening = false;
+let drag = null;
+let suppressPointerClick = false;
 
-document.querySelectorAll('a[href="#invitation"]').forEach((link) => {
-  link.addEventListener("click", (event) => {
-    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    // Keep the link's normal fragment navigation and move keyboard focus to its destination.
-    invitation.focus({ preventScroll: true });
-    if (!reducedMotion.matches) {
-      paper.classList.remove("arriving");
-      window.requestAnimationFrame(() => {
-        window.requestAnimationFrame(() => paper.classList.add("arriving"));
-      });
+if (canSplitPhoto) {
+  const rightDoor = envelopePhoto.cloneNode(false);
+  rightDoor.setAttribute("aria-hidden", "true");
+  rightDoor.classList.add("envelope-door", "envelope-door-right");
+  envelopePhoto.classList.add("envelope-door", "envelope-door-left");
+  envelopePhoto.after(rightDoor);
+  envelope.querySelector(".envelope-insert").hidden = false;
+}
+
+function alignSeal() {
+  const width = envelope.clientWidth;
+  const height = envelope.clientHeight;
+  // The photo dimensions below are the source ratio, before object-fit crops the image.
+  const sourceWidth = Number(envelopePhoto.getAttribute("width"));
+  const sourceHeight = Number(envelopePhoto.getAttribute("height"));
+  const coverScale = Math.max(width / sourceWidth, height / sourceHeight);
+  const artWidth = sourceWidth * coverScale;
+  const artHeight = sourceHeight * coverScale;
+  const photoPosition = parseFloat(getComputedStyle(envelopePhoto).objectPosition.split(" ")[1]);
+  const verticalPosition = Number.isFinite(photoPosition) ? photoPosition / 100 : 0.52;
+  envelope.style.setProperty("--seal-x", `${(width - artWidth) * 0.5 + artWidth * 0.48}px`);
+  envelope.style.setProperty("--seal-y", `${(height - artHeight) * verticalPosition + artHeight * 0.505}px`);
+  envelope.style.setProperty("--seal-size", `${Math.max(56, Math.min(104, artWidth * 0.2))}px`);
+}
+
+function clearDrag() {
+  if (!drag) return;
+  const pointerId = drag.pointerId;
+  drag = null;
+  envelope.classList.remove("is-dragging");
+  envelope.style.removeProperty("--envelope-spread");
+  envelope.style.removeProperty("--seal-travel");
+  if (seal.hasPointerCapture(pointerId)) seal.releasePointerCapture(pointerId);
+}
+
+function openInvitation() {
+  if (opening) return;
+  opening = true;
+  const animate = canSplitPhoto && !reducedMotion.matches;
+  clearDrag();
+  if (animate) envelope.classList.add("is-unsealed");
+
+  function showDetails() {
+    if (window.location.hash !== "#invitation") {
+      window.history.pushState(null, "", "#invitation");
     }
-  });
+    invitation.focus({ preventScroll: true });
+    invitation.scrollIntoView({ behavior: reducedMotion.matches ? "auto" : "smooth" });
+    if (!animate) {
+      opening = false;
+      return;
+    }
+    paper.classList.add("arriving");
+    window.setTimeout(() => {
+      envelope.classList.add("reset-envelope");
+      envelope.classList.remove("is-unsealed");
+      window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => envelope.classList.remove("reset-envelope"));
+      });
+      opening = false;
+    }, 850);
+  }
+
+  if (animate) window.setTimeout(showDetails, 540);
+  else showDetails();
+}
+
+document.querySelector(".open-invitation").addEventListener("click", (event) => {
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  openInvitation();
 });
+document.querySelector(".skip-link").addEventListener("click", (event) => {
+  if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+    invitation.focus({ preventScroll: true });
+  }
+});
+
+if (canDragSeal) {
+  alignSeal();
+  if ("ResizeObserver" in window) new ResizeObserver(alignSeal).observe(envelope);
+  else window.addEventListener("resize", alignSeal);
+  seal.hidden = false;
+  document.getElementById("envelope-hint").hidden = false;
+
+  seal.addEventListener("pointerdown", (event) => {
+    if (!event.isPrimary || event.button !== 0 || opening || drag) return;
+    suppressPointerClick = false;
+    drag = {
+      pointerId: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      threshold: Math.max(55, Math.min(envelope.clientWidth * 0.2, 110)),
+      direction: "",
+    };
+    seal.setPointerCapture(event.pointerId);
+  });
+
+  function trackSeal(event) {
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    const dx = event.clientX - drag.x;
+    const dy = event.clientY - drag.y;
+    if (!drag.direction && Math.hypot(dx, dy) >= 8) {
+      drag.direction = Math.abs(dx) > Math.abs(dy) ? "sideways" : "vertical";
+      suppressPointerClick = true;
+    }
+    if (drag.direction !== "sideways" || reducedMotion.matches) return;
+    const progress = Math.min(Math.abs(dx) / drag.threshold, 1);
+    envelope.classList.add("is-dragging");
+    if (canSplitPhoto) envelope.style.setProperty("--envelope-spread", `${progress * 28}%`);
+    envelope.style.setProperty("--seal-travel", `${Math.sign(dx) * progress * drag.threshold}px`);
+  }
+
+  seal.addEventListener("pointermove", trackSeal);
+  seal.addEventListener("pointerup", (event) => {
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    trackSeal(event);
+    const completed = drag.direction === "sideways" && Math.abs(event.clientX - drag.x) >= drag.threshold;
+    clearDrag();
+    if (completed) openInvitation();
+  });
+  function cancelDrag(event) {
+    if (drag && drag.pointerId === event.pointerId) {
+      suppressPointerClick = true;
+      clearDrag();
+    }
+  }
+  seal.addEventListener("pointercancel", cancelDrag);
+  seal.addEventListener("lostpointercapture", cancelDrag);
+  seal.addEventListener("click", (event) => {
+    if (event.detail !== 0 && suppressPointerClick) return;
+    openInvitation();
+  });
+}
 paper.addEventListener("animationend", () => paper.classList.remove("arriving"));
 
 const countdown = document.getElementById("countdown");
